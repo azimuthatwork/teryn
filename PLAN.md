@@ -221,7 +221,7 @@ Alternatives:
 
 ## Student Training Decision (Phase 1, task 1.5)
 
-Platform: **Kaggle free tier** (2x NVIDIA T4, ~16 GB each, ~30 h/week, $0). Method: **LoRA fine-tune of a small pretrained Thai-capable base** (default `Qwen/Qwen2.5-0.5B`).
+Platform: **Kaggle free tier** (2x NVIDIA T4, ~16 GB each, ~30 h/week, $0). Method: **LoRA fine-tune of a small pretrained Thai-capable base** (default `Qwen/Qwen2.5-1.5B`).
 
 Rationale:
 - A 500M-1.5B student in fp16 (1-3 GB weights) fits comfortably in Kaggle's RAM; LoRA keeps optimizer states small.

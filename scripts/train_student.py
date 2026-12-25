@@ -14,7 +14,7 @@ Training data (both optional):
 Usage (Kaggle notebook):
     pip install torch transformers accelerate peft
     python scripts/train_student.py \
-        --base-model Qwen/Qwen2.5-0.5B \
+        --base-model Qwen/Qwen2.5-1.5B \
         --corpus /kaggle/input/thai_corpus/train.jsonl \
         --distill-data /kaggle/input/teacher_data/training_data.jsonl \
         --output-dir /kaggle/working/student_lora \
@@ -26,7 +26,7 @@ Requirements:
 Resume-on-interruption:
     Re-run the same command with --resume-from-checkpoint:
     python scripts/train_student.py \
-        --base-model Qwen/Qwen2.5-0.5B \
+        --base-model Qwen/Qwen2.5-1.5B \
         --corpus /kaggle/input/thai_corpus/train.jsonl \
         --output-dir /kaggle/working/student_lora \
         --resume-from-checkpoint \
@@ -158,8 +158,8 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--base-model",
-        default="Qwen/Qwen2.5-0.5B",
-        help="Base HF model id (default Qwen/Qwen2.5-0.5B; ~494M params, multilingual incl. Thai).",
+        default="Qwen/Qwen2.5-1.5B",
+        help="Base HF model id (default Qwen/Qwen2.5-1.5B; ~1.5B params, multilingual incl. Thai).",
     )
     parser.add_argument(
         "--corpus",

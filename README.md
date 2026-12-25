@@ -163,7 +163,7 @@ Five helper scripts live in `scripts/`:
   ```bash
   python scripts/collect_thai_dataset.py --output-dir data/thai_corpus
   ```
-- **`train_student.py`** — LoRA fine-tune of a small Thai-capable student (default `Qwen/Qwen2.5-0.5B`) on the Thai corpus; supports **checkpoint/resume** (`--resume-from-checkpoint`) for interrupted sessions:
+- **`train_student.py`** — LoRA fine-tune of a small Thai-capable student (default `Qwen/Qwen2.5-1.5B`) on the Thai corpus; supports **checkpoint/resume** (`--resume-from-checkpoint`) for interrupted sessions:
   ```bash
   python scripts/train_student.py --corpus data/thai_corpus/train.jsonl \
       --output-dir student_lora --epochs 1 --merge
