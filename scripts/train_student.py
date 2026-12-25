@@ -3,7 +3,7 @@
 LoRA fine-tune of a small Thai-capable student model (Phase 1, task 1.5).
 
 Intended to run on Kaggle free tier (2x NVIDIA T4, ~30 h/week, $0).
-Students target 70M–300M parameters; LoRA adapters are trained so base-model
+Students target 500M–1.5B parameters; LoRA adapters are trained so base-model
 general Thai ability is preserved while adapters specialize on Thai text
 plus teacher-distillation data.
 

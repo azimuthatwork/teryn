@@ -21,21 +21,21 @@ Task tracking for the Ternary Engine project. See [PLAN.md](PLAN.md) for phase o
 | Phase | Milestone | Tasks | Done | In Progress | Pending |
 |-------|-----------|-------|------|-------------|---------|
 | Phase 0 | M0 — Foundation | 3 | 3 | 0 | 0 |
-| Phase 1 | M1 — Model Research | 9 | 5 | 1 | 3 |
+| Phase 1 | M1 — Model Research | 9 | 3 | 3 | 3 |
 | Phase 2 | M2 — Engine Core | 5 | 0 | 0 | 5 |
 | Phase 3 | M3 — Server | 3 | 0 | 0 | 3 |
 | Phase 4 | M4 — Interactive CLI | 3 | 0 | 0 | 3 |
 | Phase 5 | M5 — Agent Integration | 4 | 0 | 0 | 4 |
 | Phase 6 | M6 — Performance & Acceptance | 4 | 0 | 0 | 4 |
 | Phase 7 | M7 — Release | 3 | 0 | 0 | 3 |
-| **Total** | — | **34** | **8** | **1** | **25** |
+| **Total** | — | **34** | **6** | **3** | **25** |
 
 Status legend:
 
 | Status | Meaning |
 |--------|---------|
 | `[ ]` | Pending — not started |
-| `[/]` | In Progress — actively being worked on |
+| `[/]` | In Progress — actively being worked on (e.g. script ready, execution pending) |
 | `[x]` | Done — finished, verified against acceptance criteria |
 | `[-]` | Blocked — waiting on an external decision or dependency |
 
@@ -51,15 +51,15 @@ Status legend:
 
 | ID | Task | Description | Status | Priority | Estimate | Depends on |
 |----|------|-------------|--------|----------|----------|------------|
-| 1.1 | Ternary weight encoding spec | Define model file format: header, layer metadata, ternary weight blobs (`{-1, 0, +1}`, packed storage), export from training | `[x]` | High | 2–3 days | 0.1 |
-| 1.2 | Thai dataset collection | Gather and preprocess Thai corpora (Thai Wikipedia, Thai QA, Thai laws, LangTest); cleaning and dedup pipeline | `[x]` | High | 1 week | — |
+| 1.1 | Ternary weight encoding spec | Define model file format: header, layer metadata, ternary weight blobs (`{-1, 0, +1}`, packed storage), export from training | `[x]` | High | 2–3 days | 0.1 | `crates/ternary-model` (ModelFile, pack/unpack) + tests pass |
+| 1.2 | Thai dataset collection | Gather and preprocess Thai corpora (Thai Wikipedia, Thai QA, Thai laws, LangTest); cleaning and dedup pipeline | `[x]` | High | 1 week | — | `data/thai_corpus` ≈ 1.04M rows (985,685 train / 51,878 val / 2,647 test) |
 | 1.3 | Thai tokenizer | Tokenizer supporting Thai script (no-space segmentation); train/evaluate on Thai corpus | `[/]` | High | 1 week | 1.2 | skeleton in `crates/tokenizer` (`ThaiTokenizer`, `segment_thai`); trained vocab pending |
-| 1.4 | zamba2-like layer research | Prototype and benchmark Zamba-2-style layer designs against target properties (efficiency, memory layout, layer fusion) | `[x]` | High | 1–2 weeks | 0.3 | See `docs/zamba2-research.md` |
-| 1.5 | Training pipeline & quantization | Fine-tune Thai student model (target **70M–300M parameters**) with knowledge distillation from teacher `iapp/OpenThai2.2-Qwen4-35b-a3b`; ternary quantization experiments; compare ternary vs int8 vs fp16 (quality + throughput) | `[x]` | High | 2–3 weeks | 1.1, 1.3, 1.4, 1.9 | `scripts/train_student.py` ready; checkpoint/resume supported |
-| 1.6 | Thai benchmarks | Define and run Thai benchmarks (summarization, question answering, generation quality); record baseline metrics | `[ ]` | High | 1 week | 1.5 |
-| 1.7 | Model export | Export final Thai ternary-weight model (**70M–300M parameters**) in the engine-loadable format | `[x]` | High | 2–3 days | 1.1, 1.5 | `scripts/export_ternary.py` ready; format verified vs Rust `ModelFile::load` |
+| 1.4 | zamba2-like layer research | Prototype and benchmark Zamba-2-style layer designs against target properties (efficiency, memory layout, layer fusion) | `[x]` | High | 1–2 weeks | 0.3 | `docs/zamba2-research.md`; `crates/ternary-model/src/zamba2.rs`; criterion bench ~3.3× faster build |
+| 1.5 | Training pipeline & quantization | Fine-tune Thai student model (target **500M–1.5B parameters**) with knowledge distillation from teacher `iapp/OpenThai2.2-Qwen4-35b-a3b`; ternary quantization experiments; compare ternary vs int8 vs fp16 (quality + throughput) | `[/]` | High | 2–3 weeks | 1.1, 1.3, 1.4, 1.9 | `scripts/train_student.py` ready (checkpoint/resume); Kaggle/Colab run pending |
+| 1.6 | Thai benchmarks | Define and run Thai benchmarks (summarization, question answering, generation quality); evaluate model on SME + coding prompts (task 1.5 artifacts); record baseline metrics | `[ ]` | High | 1 week | 1.5 |
+| 1.7 | Model export | Export final Thai ternary-weight model (**500M–1.5B parameters**) in the engine-loadable format | `[/]` | High | 2–3 days | 1.1, 1.5 | `scripts/export_ternary.py` ready; format verified vs Rust `ModelFile::load`; export run pending |
 | 1.8 | Teacher model setup | Download and run teacher `iapp/OpenThai2.2-Qwen4-35b-a3b` (Qwen4-35B-A3B MoE) on rented cloud GPU (e.g., vast.ai / RunPod / SaladCloud, ~$0.15–0.35/hr with 4-bit quantization if needed); verify Thai output quality | `[ ]` | High | 3–5 days | — |
-| 1.9 | Distillation dataset generation | Generate synthetic Thai instruction/response corpus with the teacher (response distillation); optional soft-label (logit) distillation experiment; cache outputs as a reusable dataset | `[ ]` | High | 1–2 weeks | 1.8 | `scripts/generate_teacher_data.py` ready (4-bit, checkpoint-safe) |
+| 1.9 | Distillation dataset generation | Generate synthetic Thai instruction/response corpus with the teacher (response distillation); optional soft-label (logit) distillation experiment; cache outputs as a reusable dataset | `[ ]` | High | 1–2 weeks | 1.8 | `scripts/generate_teacher_data.py` ready (4-bit) |
 
 ## Phase 2 — Inferent Engine Core (Milestone M2)
 
@@ -102,8 +102,8 @@ Status legend:
 |----|------|-------------|--------|----------|----------|------------|
 | 6.1 | Profiling | criterion benchmarks for micro-kernels; perf/flamegraph for end-to-end; profile on target hardware | `[ ]` | High | 1–2 weeks | 2.5 |
 | 6.2 | Optimization passes | SIMD kernels (ternary matmul, sampling), batching tuner, allocator/cache-layout improvements | `[ ]` | High | 2–3 weeks | 6.1 |
-| 6.3 | Benchmark suite | Reproducible benchmark workload; tokens/s, p50/p95 latency, memory usage reporting | `[ ]` | High | 1 week | 6.2 |
-| 6.4 | Acceptance validation | Measure ≥ 10 tokens/s on a consumer PC (8GB RAM, no GPU); total memory ≤ 8GB; publish acceptance report | `[ ]` | High | 1 week | 6.3 |
+| 6.3 | Benchmark suite | Reproducible benchmark workload measuring inference generation speed (tokens/s generated), p50/p95 latency, memory usage reporting | `[ ]` | High | 1 week | 6.2 |
+| 6.4 | Acceptance validation | Measure ≥ 10 tokens/s inference generation speed on a consumer PC (8GB RAM, no GPU); total memory ≤ 8GB; publish acceptance report | `[ ]` | High | 1 week | 6.3 |
 
 ## Phase 7 — Release (Milestone M7)
 
@@ -123,7 +123,7 @@ Open questions to resolve before starting (also in [PLAN.md](PLAN.md)):
 
 - Q1: resolved — Zamba2-like layer design researched and prototyped: `docs/zamba2-research.md` and `crates/ternary-model/src/zamba2.rs` (`Zamba2Config::build()`, criterion benches show ~3.3× faster build vs transformer stack).
 - Q2: confirmed "without CPU" means no dedicated GPU (CPU-only inference).
-- Q3: confirmed model size — minimal is best; target 70M–300M parameters (ternary) for Phase 1.
+- Q3: confirmed model size — minimal is best; target 500M–1.5B parameters (ternary) for Phase 1.
 - Q4: confirmed training runs in the cloud (Kaggle free tier for the student LoRA; rented ~24 GB GPU for teacher data generation); target machine is inference-only.
-- Q5: confirmed "10+ k/s" means tokens/s, with revised target ≥ 10 tokens/s.
+- Q5: confirmed "10+ k/s" means **inference generation speed** (tokens generated per second during inference), with revised target ≥ 10 tokens/s.
 - Q6: resolved — Kaggle free tier cannot fit a 4-bit 35B teacher; cheapest path is renting a ~24 GB GPU (vast.ai / RunPod / SaladCloud, ~$0.15–0.35/hr) with 4-bit (Q4_K_M) quantization; dataset generation cost ≈ $1–5.

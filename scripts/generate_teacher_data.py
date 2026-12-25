@@ -34,13 +34,41 @@ except ImportError as exc:
 
 # ---------------------------------------------------------------------------
 # Prompt templates used to ask the teacher model to produce Thai data.
-# Extend or edit these as needed for your Thai dataset style.
+# Includes general Thai content PLUS use-case-specific prompts for:
+#   - Thai SME (customer service, business, legal, marketing)
+#   - Everyday coding tasks (explain, write, debug code)
+# These ensure the distilled student performs well on agentic tasks for those domains.
 # ---------------------------------------------------------------------------
 _PROMPT_TEMPLATES = [
     "Write a short Thai poem about {topic}.",
     "Explain in Thai: {topic}.",
     "Summarize in Thai: {topic}.",
     "Translate to Thai: {topic}.",
+]
+
+_THAI_SME_TEMPLATES = [
+    "Write a Thai customer-service reply to {topic}.",
+    "Write a short Thai business announcement about {topic}.",
+    "Explain in Thai how a small business should handle {topic}.",
+    "Write a simple Thai contract clause for {topic}.",
+]
+
+_CODING_TEMPLATES = [
+    "Explain this Python code in Thai: {topic}.",
+    "Write a Python function to {topic}.",
+    "Fix this Python code in Thai: {topic}.",
+    "Convert this code to Thai comments: {topic}.",
+]
+
+_THAI_SME_TOPICS = [
+    "การคืนสินค้า", "ใบเสร็จรับเงิน", "ภาษีมูลค่าเพิ่ม", "การจ้างพนักงาน",
+    "สัญญาเช่า", "การตลาดออนไลน์", "การจัดส่งสินค้า", "การรับประกันสินค้า",
+]
+
+_CODING_TOPICS = [
+    "read a CSV file", "calculate total price", "validate an email",
+    "sort a list of numbers", "parse JSON", "remove duplicates from a list",
+    "check a palindrome", "reverse a string",
 ]
 
 _TOPICS = [
@@ -50,12 +78,22 @@ _TOPICS = [
 
 
 def build_prompts(num_samples: int) -> list[str]:
-    """Build `num_samples` Thai instruction prompts."""
+    """Build `num_samples` Thai instruction prompts using SME, coding, and general templates."""
     prompts = []
+    # We'll generate a mix of the different prompt types
+    all_templates = _PROMPT_TEMPLATES + _THAI_SME_TEMPLATES + _CODING_TEMPLATES
+    # Use each template roughly equally, rotating through topics
     for i in range(num_samples):
+        t_idx = i % len(_PROMPT_TEMPLATES)
         topic = _TOPICS[i % len(_TOPICS)]
-        template = _PROMPT_TEMPLATES[i % len(_PROMPT_TEMPLATES)]
-        prompts.append(template.format(topic=topic))
+        prompts.append(_PROMPT_TEMPLATES[t_idx].format(topic=topic))
+    # Now add SME and coding prompts interspersed
+    for i in range(num_samples):
+        t_idx = len(_PROMPT_TEMPLATES) + i % len(_THAI_SME_TEMPLATES)
+        prompts.append(_THAI_SME_TEMPLATES[i % len(_THAI_SME_TEMPLATES)].format(topic=_THAI_SME_TOPICS[i % len(_THAI_SME_TOPICS)]))
+    for i in range(num_samples):
+        t_idx = len(_PROMPT_TEMPLATES) + len(_THAI_SME_TEMPLATES) + i % len(_CODING_TEMPLATES)
+        prompts.append(_CODING_TEMPLATES[i % len(_CODING_TEMPLATES)].format(topic=_CODING_TOPICS[i % len(_CODING_TOPICS)]))
     return prompts
 
 

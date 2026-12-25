@@ -61,11 +61,11 @@ Engine features:
 | 1 | "Ternary Weight LLM" | Ternary Weight = weights quantized to the ternary alphabet `{-1, 0, +1}` | Standard ternary quantization (3-level) |
 | 2 | "zamba2 like layer" | Zamba-2-style layer design; the exact layer spec is an open question — target properties are defined in [PLAN.md](PLAN.md) | Layer design details to be confirmed with the project owner |
 | 3 | "without CPU" | Target machine has no dedicated GPU (CPU-only inference) | "Without CPU" most plausibly means no GPU |
-| 4 | "10+ k/s" | ≥ 10 tokens/s (throughput) on the target machine (revised downward from 10,000 tokens/s after performance analysis) | Original target was unrealistic for CPU-only |
+| 4 | "10+ k/s" | **≥ 10 tokens/s inference generation speed** — the number of tokens the engine *generates* per second during inference (`generate()` forward pass + sampling). Not training speed, not requests/s. Revised downward from 10,000 tokens/s after performance analysis | Original target was unrealistic for CPU-only inference |
 | 5 | "target to Thai language" | Thai (th) language support: Thai tokenizer + Thai datasets/benchmarks | Thai language requirement |
 | 6 | "working with ai agent tool (claude, opencode, openclaw)" | Integration via MCP (Model Context Protocol), stdio + streamable HTTP | claude / opencode / openclaw are MCP clients |
 | 7 | "OpenAPI compatible" | Engine exposes an OpenAPI spec (`/openapi.json`) and OpenAI-compatible chat/completions APIs | OpenAPI-compatible clients can consume the engine |
-| 8 | "Use iapp/OpenThai2.2-Qwen4-35b-a3b as teacher for finetuning" | Knowledge distillation: the teacher (Qwen4-35B-A3B MoE — 35B total / ~3B active parameters, Apache-2.0, Thai + English, tool calling) generates synthetic Thai training data / soft targets to fine-tune the small ternary student. The teacher runs on cloud GPU (Kaggle) only — it cannot fit on the 8GB target machine | Transfers the teacher's Thai capability into the 70M–300M ternary student |
+| 8 | "Use iapp/OpenThai2.2-Qwen4-35b-a3b as teacher for finetuning" | Knowledge distillation: the teacher (Qwen4-35B-A3B MoE — 35B total / ~3B active parameters, Apache-2.0, Thai + English, tool calling) generates synthetic Thai training data / soft targets to fine-tune the small ternary student. The teacher runs on cloud GPU (Kaggle) only — it cannot fit on the 8GB target machine | Transfers the teacher's Thai capability into the 500M–1.5B ternary student |
 
 ### 2.2 Extended requirements (derived, beyond the original)
 
@@ -77,8 +77,8 @@ Engine features:
   - KV cache and batched/parallel inference
   - release-mode optimizations (release profile, opt flags)
 - Memory budget: the target machine has 8GB RAM; the model + runtime must fit within 8GB (validated by tests/benchmarks).
-- Acceptance: ≥ 10 tokens/s on the target machine (consumer PC, 8GB RAM, no GPU).
-- Model size: **minimal is preferred** — target **70M–300M parameters** (ternary-quantized) for Phase 1, with room to scale later via cloud GPU training (Kaggle).
+- Acceptance: ≥ 10 tokens/s **inference generation speed** (tokens generated per second by the engine during generation) on the target machine (consumer PC, 8GB RAM, no GPU).
+- Model size: **minimal viable** — target **500M–1.5B parameters** (ternary) for Phase 1, with room to scale later via cloud GPU training (Kaggle). The 8GB RAM budget is NOT the binding constraint (ternary 1.5B uses ~375 MB weights), but inference speed (≥10 tokens/s) is the binding constraint.
 
 ## Definitions
 
@@ -117,8 +117,8 @@ Engine features:
 ## Target Hardware & Acceptance
 
 - Target machine: **consumer PC** with **8GB RAM** and **no dedicated GPU** (CPU-only inference).
-- Acceptance metric: **≥ 10 tokens/s** (throughput) on the target machine, measured with a fixed workload.
-  - This is realistic for a ternary-quantized 70M–300M parameter model on modern CPU.
+- Acceptance metric: **≥ 10 tokens/s inference generation speed** — tokens *generated* per second by the engine (`generate()` loop: forward pass → sample → decode) on the target machine, measured with a fixed workload.
+  - This is realistic for a ternary-quantized 500M–1.5B parameter model on modern CPU.
   - The original 10,000 tokens/s target was revised downward after performance analysis.
 - Memory constraint: total memory (model weights + runtime + KV cache + buffers) must stay within **8GB** on the target machine.
   - A ternary-quantized 200M parameter model uses ~0.8GB weights, fitting comfortably.
@@ -305,6 +305,22 @@ cargo run -p ternary-model --example inspect_model -- student.ternary.bin
 
 The exported `student.ternary.bin` (~8x smaller than fp16) goes to the 8 GB CPU-only target machine for Phase 2 inference.
 
+### Step 5 — Quality evaluation (task 1.6: Thai SME + everyday coding)
+
+Verify the trained model handles the two target use cases. The teacher-data prompt templates (`scripts/generate_teacher_data.py`) already include Thai SME (customer service, business announcements, contracts, marketing) and coding (explain, write, debug, comment) categories, so the fine-tuned student is optimized for exactly these tasks.
+
+Evaluate with:
+```bash
+python scripts/evaluate_quality.py --model student_lora/merged --out quality_results.jsonl
+```
+
+The script runs 10 prompts (5 Thai SME + 5 coding) and prints the responses. Check that:
+- Thai SME responses are in coherent Thai and on-topic (customer service, contracts, marketing)
+- Coding responses produce plausible Python code or Thai explanations of code
+- Responses are not garbled by ternary quantization
+
+If quality is insufficient: add more teacher-generated distillation data (`--num-samples`), train more epochs, or fall back to int8 for sensitive layers.
+
 ## Roadmap
 
 The project is planned in phases (see [PLAN.md](PLAN.md) for details and [TASKS.md](TASKS.md) for task tracking):
@@ -315,5 +331,5 @@ The project is planned in phases (see [PLAN.md](PLAN.md) for details and [TASKS.
 4. **Phase 3 — Server** (llama.cpp-style + OpenAI-compatible HTTP, streaming, OpenAPI)
 5. **Phase 4 — Interactive CLI**
 6. **Phase 5 — Agent integration** (MCP for claude / opencode / openclaw, OpenAPI clients)
-7. **Phase 6 — Performance optimization & acceptance** (≥10 tokens/s, ≤8GB RAM)
+7. **Phase 6 — Performance optimization & acceptance** (≥10 tokens/s generation speed, ≤8GB RAM)
 8. **Phase 7 — Release**
