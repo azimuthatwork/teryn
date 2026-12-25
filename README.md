@@ -157,28 +157,153 @@ Once implemented, typical entry points are:
 
 ## Scripts
 
-Two helper scripts live in `scripts/`:
+Five helper scripts live in `scripts/`:
 
-- **`generate_teacher_data.py`** — runs on Kaggle GPU. Downloads the teacher model (`iapp/OpenThai2.2-Qwen4-35b-a3b`), generates a synthetic Thai instruction/response corpus (response distillation by default), writes `training_data.jsonl` + `metadata.json`, and saves the teacher model checkpoint (skip with `--skip-save-model`). Usage:
+- **`collect_thai_dataset.py`** — downloads, cleans, dedups, and splits Thai corpora from Hugging Face into `train.jsonl` / `validation.jsonl` / `test.jsonl` (~1M rows):
   ```bash
-  python scripts/generate_teacher_data.py --output-dir /kaggle/working/teacher_data
+  python scripts/collect_thai_dataset.py --output-dir data/thai_corpus
   ```
-- **`download_model.py`** — easy way to download any model from the Hugging Face Hub:
+- **`train_student.py`** — LoRA fine-tune of a small Thai-capable student (default `Qwen/Qwen2.5-0.5B`) on the Thai corpus; supports **checkpoint/resume** (`--resume-from-checkpoint`) for interrupted sessions:
   ```bash
-  python scripts/download_model.py iapp/OpenThai2.2-Qwen4-35b-a3b --local-dir models/teacher
-  ```
-- **`train_student.py`** — Phase 1 task 1.5: LoRA fine-tune of a small Thai-capable student (default `Qwen/Qwen2.5-0.5B`) on the Thai corpus + teacher-distillation data. Designed for Kaggle free tier (2× T4, $0):
-  ```bash
-  python scripts/train_student.py --base-model Qwen/Qwen2.5-0.5B \
-      --corpus data/thai_corpus/train.jsonl --distill-data training_data.jsonl \
+  python scripts/train_student.py --corpus data/thai_corpus/train.jsonl \
       --output-dir student_lora --epochs 1 --merge
   ```
-- **`export_ternary.py`** — Phase 1 tasks 1.5/1.7: quantize the merged student to ternary (`{-1,0,+1}`, 2-bit packed, `ModelFile` format) or int8 (comparison artifact):
+- **`export_ternary.py`** — quantizes the merged student to ternary (`{-1,0,+1}`, 2-bit packed, `ModelFile` format) or int8:
   ```bash
   python scripts/export_ternary.py --model student_lora/merged --out model.ternary.bin --format ternary
   python scripts/export_ternary.py --self-test   # verify the binary format round-trip
   ```
-  Inspect an exported file from Rust: `cargo run -p ternary-model --example inspect_model -- model.ternary.bin`
+- **`generate_teacher_data.py`** — generates a synthetic Thai instruction/response corpus using the teacher (`iapp/OpenThai2.2-Qwen4-35b-a3b`, 4-bit quantized). Needs ~20 GB VRAM — use a rented 24 GB GPU:
+  ```bash
+  python scripts/generate_teacher_data.py --output-dir teacher_data --quantization 4bit --skip-save-model
+  ```
+- **`download_model.py`** — easy way to download any model from the Hugging Face Hub:
+  ```bash
+  python scripts/download_model.py <model-id> --local-dir models/<name>
+  ```
+
+Inspect an exported file from Rust: `cargo run -p ternary-model --example inspect_model -- model.ternary.bin`
+
+## Training Pipeline (start to finish)
+
+Four steps: **collect → (generate teacher data) → train → export**. All scripts take path arguments, so the same commands work on any platform — only the paths change.
+
+### Hardware reference
+
+| Machine | GPU | Student LoRA? | 35B teacher (4-bit = ~18-21 GB)? |
+|---------|-----|--------------|----------------------------------|
+| Kaggle free (2x T4, 16 GB each) | 16 GB | Yes | No — rent a 24 GB GPU |
+| Google Colab free (T4) | 16 GB | Yes | No — rent a 24 GB GPU |
+| Local dev PC (i5, 32 GB RAM, RTX 3070) | 8 GB | Yes (small batch; offload to RAM) | No |
+| Rented RTX 3090 (vast.ai / SaladCloud / RunPod, ~$0.15-0.35/hr) | 24 GB | Yes | Yes (~$1-5 total) |
+
+**Recommendation:** train the student on your RTX 3070 or on Kaggle/Colab ($0); generate teacher distillation data once on a rented 24 GB GPU (~$1-5).
+
+### Path mapping per platform
+
+| What | Kaggle | Colab | Local PC (RTX 3070) |
+|------|--------|-------|---------------------|
+| Project code | `/kaggle/input/ternary-engine` (git clone) | `/content/ternary-engine` (git clone) | repo checkout |
+| Working data | `/kaggle/working/...` | `/content/...` (wiped on disconnect!) | `data/...` |
+| Persistent storage | re-collect each session | **Google Drive: `/content/drive/MyDrive/...`** | local disk |
+
+### Step 1 — Collect the Thai corpus
+
+**Kaggle** (enable Internet in notebook settings):
+```python
+!git clone https://github.com/<your-user>/ternary-engine.git /kaggle/input/ternary-engine
+%cd /kaggle/input/ternary-engine
+!pip install -q datasets huggingface_hub tqdm
+!python scripts/collect_thai_dataset.py --output-dir /kaggle/working/thai_corpus
+```
+
+**Google Colab** (Runtime -> Change runtime type -> T4 GPU):
+```python
+!git clone https://github.com/<your-user>/ternary-engine.git /content/ternary-engine
+%cd /content/ternary-engine
+!pip install -q datasets huggingface_hub tqdm
+# Google Drive keeps data across disconnects
+from google.colab import drive
+drive.mount('/content/drive')
+!python scripts/collect_thai_dataset.py --output-dir /content/drive/MyDrive/thai_corpus
+```
+
+**Local PC (already done)**:
+```bash
+python scripts/collect_thai_dataset.py --output-dir data/thai_corpus
+# -> data/thai_corpus/train.jsonl (1.4 GB, 985,685 rows) on disk
+```
+
+### Step 2 — Generate teacher distillation data (optional, run once)
+
+Needs ~20 GB VRAM -> rent an RTX 3090 for a few hours (~$1-5). The output is a small `training_data.jsonl` you can upload/attach everywhere else. Training without it (corpus-only) also works.
+
+```bash
+pip install torch transformers huggingface_hub bitsandbytes accelerate
+python scripts/generate_teacher_data.py \
+    --model-id iapp/OpenThai2.2-Qwen4-35b-a3b \
+    --output-dir teacher_data --num-samples 5000 --quantization 4bit --skip-save-model
+```
+
+### Step 3 — Train the student (LoRA, checkpoint-safe)
+
+**Kaggle:**
+```python
+!pip install -q torch transformers accelerate peft
+!python scripts/train_student.py \
+    --corpus /kaggle/working/thai_corpus/train.jsonl \
+    --distill-data /kaggle/input/teacher-data/training_data.jsonl \
+    --output-dir /kaggle/working/student_lora --epochs 1 --merge
+```
+
+**Google Colab:**
+```python
+!pip install -q torch transformers accelerate peft
+!python scripts/train_student.py \
+    --corpus /content/drive/MyDrive/thai_corpus/train.jsonl \
+    --distill-data /content/drive/MyDrive/teacher_data/training_data.jsonl \
+    --output-dir /content/drive/MyDrive/student_lora --epochs 1 --merge
+```
+
+**Local PC (RTX 3070, 8 GB VRAM, 32 GB RAM)** — smaller batch, offload to RAM:
+```bash
+pip install torch transformers accelerate peft
+python scripts/train_student.py \
+    --corpus data/thai_corpus/train.jsonl \
+    --batch-size 1 --grad-accum 8 --max-length 256 \
+    --output-dir student_lora --epochs 1 --merge
+```
+
+**Resume after an interruption** (any platform — add to the same command):
+```bash
+python scripts/train_student.py <same args...> --resume-from-checkpoint
+```
+Finds the latest `checkpoint-<step>` under `<output-dir>/checkpoints/` and continues from that step.
+
+### Step 4 — Export the ternary model
+
+Same command everywhere (adjust paths):
+```bash
+python scripts/export_ternary.py \
+    --model student_lora/merged \
+    --out student.ternary.bin --format ternary
+```
+
+Verify from Rust:
+```bash
+cargo run -p ternary-model --example inspect_model -- student.ternary.bin
+```
+
+### Downloading results from Kaggle / Colab
+
+- **Kaggle**: files in `/kaggle/working` are saved as notebook output (or use Files -> Download).
+- **Colab**:
+  ```python
+  from google.colab import files
+  files.download('/content/drive/MyDrive/student.ternary.bin')
+  ```
+
+The exported `student.ternary.bin` (~8x smaller than fp16) goes to the 8 GB CPU-only target machine for Phase 2 inference.
 
 ## Roadmap
 

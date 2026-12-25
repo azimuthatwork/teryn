@@ -1,1 +1,22 @@
 /target
+
+# Large data files — never commit to git (1.5GB+)
+/data/
+
+# Kaggle / local training outputs
+/student_lora/
+/models/
+tmp_export/
+
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# HF cache (in case of local download)
+.cache/
+
+# Ternary model binaries (large, generated)
+*.ternary.bin
+*.int8.npz
+*.safetensors
