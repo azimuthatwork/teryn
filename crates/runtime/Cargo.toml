@@ -1,0 +1,11 @@
+[package]
+name = "runtime"
+description = "Component B - inference runtime core (forward pass, KV cache, sampling)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+ternary-model = { workspace = true }
+tokenizer = { workspace = true }

@@ -1,0 +1,9 @@
+[package]
+name = "tokenizer"
+description = "Thai-capable tokenizer for the Ternary Engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]

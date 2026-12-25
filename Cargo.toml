@@ -1,0 +1,33 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/ternary-model",
+    "crates/tokenizer",
+    "crates/runtime",
+    "crates/server",
+    "crates/cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+license = "MIT"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+# panic = "abort" is considered for the final release profile (PLAN.md §Performance Engineering).
+# It is left off here because it breaks `cargo test --release`.  The profile can be enabled
+# after the test suite is in place and passing.
+#panic = "abort"
+
+[workspace.dependencies]
+clap = { version = "4", features = ["derive"] }
+thiserror = "1"
+ternary-model = { path = "crates/ternary-model" }
+tokenizer = { path = "crates/tokenizer" }
+runtime = { path = "crates/runtime" }
+server = { path = "crates/server" }
+anyhow = "1"

@@ -1,0 +1,13 @@
+[package]
+name = "server"
+description = "Component B - HTTP server (llama.cpp-style + OpenAI-compatible + OpenAPI)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+thiserror = "1"
+ternary-model = { workspace = true }
+tokenizer = { workspace = true }
+runtime = { workspace = true }

@@ -1,0 +1,20 @@
+[package]
+name = "ternary-model"
+description = "Component A - ternary weight model definition ({-1, 0, +1}) and zamba2-like layers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "1"
+
+[dev-dependencies]
+tempfile = "3"
+criterion = "0.5"
+
+[[bench]]
+name = "zamba2_bench"
+harness = false
