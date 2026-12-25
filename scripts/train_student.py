@@ -22,6 +22,18 @@ Usage (Kaggle notebook):
 
 Requirements:
     pip install torch transformers accelerate peft datasets
+
+Resume-on-interruption:
+    Re-run the same command with --resume-from-checkpoint:
+    python scripts/train_student.py \
+        --base-model Qwen/Qwen2.5-0.5B \
+        --corpus /kaggle/input/thai_corpus/train.jsonl \
+        --output-dir /kaggle/working/student_lora \
+        --resume-from-checkpoint \
+        --epochs 1 --merge
+
+    Trainer will find the latest checkpoint-* directory inside
+    <output-dir>/<ckpt-dir>/ and continue from that global step.
 """
 
 import argparse
@@ -108,6 +120,35 @@ class TextDataset(Dataset):
 
 
 # ---------------------------------------------------------------------------
+# Checkpoint discovery
+# ---------------------------------------------------------------------------
+
+def find_latest_checkpoint(output_dir: str) -> str | None:
+    """Look for Trainer checkpoint directories inside output_dir.
+
+    Trainer creates directories like: checkpoint-<global_step>.
+    Returns the path of the newest one, or None if none exist.
+    """
+    if not os.path.isdir(output_dir):
+        return None
+    ckpts = [
+        d for d in os.listdir(output_dir)
+        if os.path.isdir(os.path.join(output_dir, d)) and d.startswith("checkpoint-")
+    ]
+    if not ckpts:
+        return None
+
+    def step_num(name: str) -> int:
+        try:
+            return int(name.split("-")[1])
+        except Exception:
+            return -1
+
+    ckpts.sort(key=step_num)
+    return os.path.join(output_dir, ckpts[-1])
+
+
+# ---------------------------------------------------------------------------
 # Training
 # ---------------------------------------------------------------------------
 
@@ -135,6 +176,17 @@ def parse_args() -> argparse.Namespace:
         default="student_lora",
         help="Directory to write adapters (and merged model if --merge).",
     )
+    parser.add_argument(
+        "--ckpt-dir",
+        default="checkpoints",
+        help="Subdirectory within output-dir to store Trainer checkpoints.",
+    )
+    parser.add_argument(
+        "--resume-from-checkpoint",
+        action="store_true",
+        help="If set, Trainer resumes from the latest checkpoint found under "
+             "--output-dir / --ckpt-dir (if any).",
+    )
     parser.add_argument("--epochs", type=float, default=1.0)
     parser.add_argument("--max-length", type=int, default=512)
     parser.add_argument("--batch-size", type=int, default=2)
@@ -155,7 +207,9 @@ def train(args) -> str:
     random.seed(args.seed)
     torch.manual_seed(args.seed)
 
-    # Load corpus rows; missing files are tolerated with a clear message.
+    # ------------------------------------------------------------------
+    # Load corpus / distillation data
+    # ------------------------------------------------------------------
     corpus_rows = []
     distill_rows = []
     if args.corpus and os.path.exists(args.corpus):
@@ -177,6 +231,9 @@ def train(args) -> str:
         texts = texts[: args.max_samples]
     print(f"Training samples after shuffle/cap: {len(texts):,}")
 
+    # ------------------------------------------------------------------
+    # Load base model + LoRA
+    # ------------------------------------------------------------------
     print(f"Loading base model {args.base_model} ...")
     tokenizer = AutoTokenizer.from_pretrained(args.base_model, trust_remote_code=True)
     if tokenizer.pad_token is None:
@@ -206,7 +263,9 @@ def train(args) -> str:
     model = get_peft_model(model, lora_config)
     model.print_trainable_parameters()
 
-    # Optional validation split.
+    # ------------------------------------------------------------------
+    # Prepare train / validation datasets
+    # ------------------------------------------------------------------
     val_ratio = 0.05
     n_val = int(len(texts) * val_ratio)
     train_texts = texts[n_val:]
@@ -214,6 +273,25 @@ def train(args) -> str:
     train_ds = TextDataset(train_texts, tokenizer, args.max_length)
     val_ds = TextDataset(val_texts, tokenizer, args.max_length) if n_val > 0 else None
     collator = DataCollatorForLanguageModeling(tokenizer=tokenizer, mlm=False)
+
+    # ------------------------------------------------------------------
+    # Resume logic: find latest checkpoint under output_dir / ckpt_dir
+    # ------------------------------------------------------------------
+    ckpt_dir = os.path.join(args.output_dir, args.ckpt_dir)
+    resume_checkpoint = None
+    if args.resume_from_checkpoint:
+        cp = find_latest_checkpoint(ckpt_dir)
+        if cp:
+            resume_checkpoint = cp
+            print(f"Resuming from checkpoint: {cp}")
+        else:
+            print("No checkpoint found; starting fresh.")
+
+    os.makedirs(ckpt_dir, exist_ok=True)
+
+    # Re-seed deterministically so resumed runs stay reproducible
+    random.seed(args.seed)
+    torch.manual_seed(args.seed)
 
     train_args = TrainingArguments(
         output_dir=args.output_dir,
@@ -240,9 +318,13 @@ def train(args) -> str:
         data_collator=collator,
         tokenizer=tokenizer,
     )
-    trainer.train()
 
-    out = os.path.join(args.output_dir)
+    trainer.train(resume_from_checkpoint=resume_checkpoint)
+
+    # ------------------------------------------------------------------
+    # Post-training: save LoRA adapters + optional merge
+    # ------------------------------------------------------------------
+    out = args.output_dir
     os.makedirs(out, exist_ok=True)
     model.save_pretrained(out)
     tokenizer.save_pretrained(out)
@@ -251,7 +333,7 @@ def train(args) -> str:
     if args.merge:
         print("Merging LoRA adapters into base weights ...")
         merged = model.merge_and_unload()
-        merged_dir = os.path.join(args.output_dir, "merged")
+        merged_dir = os.path.join(out, "merged")
         os.makedirs(merged_dir, exist_ok=True)
         merged.save_pretrained(merged_dir)
         tokenizer.save_pretrained(merged_dir)

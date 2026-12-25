@@ -54,15 +54,9 @@ except ImportError:
 # ---------------------------------------------------------------------------
 
 SOURCES = [
-    {
-        "repo_id": "iapp/AIEAT",
-        "name": "OpenThai 2.0 training data (iApp/AIEAT)",
-        "role": "train",
-        "config": None,
-        "split": "train",
-        "text_columns": None,
-        "requires_auth": True,
-    },
+    # NOTE: iapp/AIEAT (OpenThai 2.0 training data) has been removed from the
+    # Hugging Face Hub (verified 2026-12-25; API returns 401/404). The corpus
+    # below is sufficient for Phase 1 (~1M rows). Re-add if it is republished.
     {
         "repo_id": "pythainlp/thai_wikipedia_clean_20230101",
         "name": "Thai Wikipedia (pythainlp clean dump 2023-01-01)",
