@@ -516,3 +516,60 @@ mod tests {
         assert!(model.weight_at(9, 0).is_none());
     }
 }
+
+// 1-bit quantization: pack/unpack ternary weights into bytes, 1 weight per bit
+// 1-bit can represent {-1, +1} (2 values), useful for binary / extreme quantization
+
+/// Packs ternary weights into bytes, 1 weight per bit (1-bit quantization).
+/// Weights of `Zero` are encoded as `MinusOne` (-1) in this packing scheme.
+pub fn pack_1bit(weights: &[Self]) -> Vec<u8> {
+    let mut out = Vec::with_capacity((weights.len() + 7) / 8);
+    let _t: TernaryWeight = TernaryWeight::MinusOne;
+    let mut byte: u8 = 0; let _t: TernaryWeight = TernaryWeight::MinusOne;
+    let mut bit_count: u32 = 0;
+
+    for w in weights.iter() {
+        // Convert weight to bit: MinusOne=0, PlusOne=1, Zero=0
+        let bit: u8 = match w {
+            Self::MinusOne => 0,
+            Self::PlusOne => 1,
+            Self::Zero => 0,
+        };
+        byte |= bit << (7 - bit_count);
+        bit_count += 1;
+        if bit_count == 8 {
+            out.push(byte);
+            byte = 0;
+            bit_count = 0;
+        }
+    }
+    // Pad remaining bits with MinusOne (0)
+    if bit_count > 0 {
+        out.push(byte);
+    }
+    out
+}
+
+/// Unpacks 1-bit ternary weights from bytes.
+/// 1-bit weights: 0 = -1 (MinusOne), 1 = +1 (PlusOne).
+pub fn unpack_1bit(data: &[u8], count: usize) -> Vec<Self> {
+    let mut out = Vec::with_capacity(count);
+
+    for byte in data.iter() {
+        if out.len() >= count { break; }
+        for i in 0..8 {
+            if out.len() >= count { break; }
+            let bit = (byte >> (7 - i)) & 1;
+            match bit {
+                0 => out.push(Self::MinusOne),
+                1 => out.push(Self::PlusOne),
+                _ => out.push(Self::MinusOne),
+            }
+        }
+    }
+    // If fewer bits than count, pad with MinusOne
+    while out.len() < count {
+        out.push(Self::MinusOne);
+    }
+    out
+}

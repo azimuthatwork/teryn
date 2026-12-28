@@ -203,7 +203,7 @@ Four steps: **collect → (generate teacher data) → train → export**. All sc
 
 | What | Kaggle | Colab | Local PC (RTX 3070) |
 |------|--------|-------|---------------------|
-| Project code | `/kaggle/input/ternary-engine` (git clone) | `/content/ternary-engine` (git clone) | repo checkout |
+| Project code | `/kaggle/working/ternary-engine` (git clone) | `/content/ternary-engine` (git clone) | repo checkout |
 | Working data | `/kaggle/working/...` | `/content/...` (wiped on disconnect!) | `data/...` |
 | Persistent storage | re-collect each session | **Google Drive: `/content/drive/MyDrive/...`** | local disk |
 
@@ -211,8 +211,7 @@ Four steps: **collect → (generate teacher data) → train → export**. All sc
 
 **Kaggle** (enable Internet in notebook settings):
 ```python
-!git clone https://github.com/<your-user>/ternary-engine.git /kaggle/input/ternary-engine
-%cd /kaggle/input/ternary-engine
+!git clone https://github.com/<your-user>/ternary-engine.git /kaggle/working/ternary-engine && %cd /kaggle/working/ternary-engine
 !pip install -q datasets huggingface_hub tqdm
 !python scripts/collect_thai_dataset.py --output-dir /kaggle/working/thai_corpus
 ```
@@ -249,10 +248,10 @@ python scripts/generate_teacher_data.py \
 
 **Kaggle:**
 ```python
-!pip install -q torch transformers accelerate peft
+!pip install -q torch torchvision transformers accelerate peft
 !python scripts/train_student.py \
     --corpus /kaggle/working/thai_corpus/train.jsonl \
-    --distill-data /kaggle/input/teacher-data/training_data.jsonl \
+    --distill-data /kaggle/working/teacher-data/training_data.jsonl \
     --output-dir /kaggle/working/student_lora --epochs 1 --merge
 ```
 
